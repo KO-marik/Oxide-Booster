@@ -34,6 +34,29 @@ jobs:
       - name: Extract Android project
         run: unzip OxideBooster-cloud-build-fixed.zip -d build-source
 
+      - name: Align Java and Kotlin JVM targets
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path("build-source/OxideBooster/app/build.gradle.kts")
+          text = path.read_text()
+          if "compileOptions {" in text or "kotlinOptions {" in text:
+              raise SystemExit("The archive already declares JVM target settings; review before patching")
+          closing = text.rfind("}")
+          if closing < 0:
+              raise SystemExit("Could not find the end of the Android Gradle configuration")
+          settings = '''    compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          '''
+          path.write_text(text[:closing] + settings + text[closing:])
+          PY
+
       - name: Build debug APK
         working-directory: build-source/OxideBooster
         run: gradle --no-daemon assembleDebug
